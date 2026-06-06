@@ -19,7 +19,12 @@ model = MovieRecommender()
 
 
 class RecommendationRequest(BaseModel):
-    query: str = Field(..., min_length=1, description="Movie title, genre, mood, or story preference")
+    query: str = Field("", description="Combined preference text from the frontend")
+    movie_title: str = Field("", description="A movie title the user already likes")
+    genre: str = Field("", description="Preferred movie genre")
+    audience: str = Field("", description="Who will watch the movie")
+    pace: str = Field("", description="Preferred story pacing")
+    era: str = Field("", description="Preferred movie era")
     top_k: int = Field(5, ge=1, le=10, description="Number of recommendations to return")
 
 
@@ -27,7 +32,9 @@ class RecommendationRequest(BaseModel):
 def health_check() -> dict:
     return {
         "message": "AI Movie Recommendation API is running",
-        "model": "Local TF-IDF content-based recommendation model",
+        "model": model.model_name(),
+        "model_type": "Pretrained Sentence Transformer semantic embedding model",
+        "embedding_dimensions": model.embedding_dimensions(),
     }
 
 
@@ -36,13 +43,46 @@ def get_movies() -> dict:
     return {"movies": model.titles()}
 
 
+@app.get("/options")
+def get_preference_options() -> dict:
+    return {
+        "genres": model.genres(),
+        "audiences": [
+            "Watching alone",
+            "Family",
+            "Friends",
+            "Couple",
+        ],
+        "paces": [
+            "Fast-paced action",
+            "Balanced storytelling",
+            "Slow and thoughtful",
+        ],
+        "eras": [
+            "Any era",
+            "Classic",
+            "1990s",
+            "2000s",
+            "Modern",
+        ],
+    }
+
+
 @app.post("/recommend")
 def recommend_movies(request: RecommendationRequest) -> dict:
-    recommendations = model.recommend(request.query, request.top_k)
+    preferences = {
+        "query": request.query,
+        "movie_title": request.movie_title,
+        "genre": request.genre,
+        "audience": request.audience,
+        "pace": request.pace,
+        "era": "" if request.era == "Any era" else request.era,
+    }
+    recommendations = model.recommend(preferences, request.top_k)
     if not recommendations:
-        raise HTTPException(status_code=400, detail="Please enter a movie preference.")
+        raise HTTPException(status_code=400, detail="Please select movie preferences.")
 
     return {
-        "query": request.query,
+        "preferences": preferences,
         "recommendations": recommendations,
     }
